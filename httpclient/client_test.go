@@ -815,3 +815,43 @@ func TestHTTPClientRetriesOnSpecificStatusCodes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "{ \"response\": \"ok\" }", string(body))
 }
+
+func TestHTTPClientReturnsLastAttemptResultWhenRetriesFailDifferently(t *testing.T) {
+	newClient := func(errorAttempt, retryCount int) *Client {
+		attempt := 0
+		return NewClient(
+			WithRetryCount(retryCount),
+			WithHTTPClient(doerFunc(func(*http.Request) (*http.Response, error) {
+				attempt++
+				if attempt == errorAttempt {
+					return nil, errors.New("connection reset")
+				}
+				return &http.Response{
+					StatusCode: http.StatusServiceUnavailable,
+					Body:       io.NopCloser(strings.NewReader("unavailable")),
+				}, nil
+			})),
+		)
+	}
+
+	t.Run("response after an error", func(t *testing.T) {
+		response, err := newClient(1, 1).Get("http://example.com", nil)
+		require.NoError(t, err)
+		require.NotNil(t, response)
+		defer response.Body.Close()
+		assert.Equal(t, http.StatusServiceUnavailable, response.StatusCode)
+		assert.Equal(t, "unavailable", respBody(t, response))
+	})
+
+	t.Run("error after a response", func(t *testing.T) {
+		response, err := newClient(2, 1).Get("http://example.com", nil)
+		require.EqualError(t, err, "connection reset")
+		assert.Nil(t, response)
+	})
+}
+
+type doerFunc func(*http.Request) (*http.Response, error)
+
+func (f doerFunc) Do(request *http.Request) (*http.Response, error) {
+	return f(request)
+}

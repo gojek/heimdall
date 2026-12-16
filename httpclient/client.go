@@ -175,6 +175,7 @@ func (c *Client) Do(request *http.Request) (*http.Response, error) {
 			continue
 		}
 		c.reportRequestEnd(request, response)
+		errs = nil // Clear errors from earlier attempts, as this one got a response
 
 		if _, ok := slices.BinarySearch(c.retryableCodes, response.StatusCode); ok ||
 			response.StatusCode >= http.StatusInternalServerError {
@@ -184,7 +185,6 @@ func (c *Client) Do(request *http.Request) (*http.Response, error) {
 			continue
 		}
 
-		errs = nil // Clear errors if any iteration succeeds
 		_ = c.retryErrorBudget.Success()
 		break
 	}
