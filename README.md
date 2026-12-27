@@ -82,6 +82,23 @@ body, err := io.ReadAll(res.Body)
 fmt.Println(string(body))
 ```
 
+### Adding a query parameter to a `GET` request
+
+To add a value to a URL that already has query parameters, import `net/url`
+and use `url.QueryEscape` on the value. This keeps `pretty` and `timings`
+intact and prevents an `&` in the value from starting another parameter.
+
+```go
+client := httpclient.NewClient()
+endpoint := "http://localhost:4001/db/query?pretty&timings"
+query := "SELECT * FROM foo"
+res, err := client.Get(endpoint+"&q="+url.QueryEscape(query), nil)
+if err != nil {
+	panic(err)
+}
+defer res.Body.Close()
+```
+
 ### Creating a hystrix-like circuit breaker
 
 To import hystrix package of heimdall.
